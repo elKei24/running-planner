@@ -11,6 +11,12 @@
       "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
       "groupName": "non-major dependencies",
       "automerge": true
+    },
+    {
+      "description": "The changelog preset must match the writer that the semantic-release plugins use.",
+      "matchPackageNames": ["semantic-release", "@semantic-release/**", "conventional-changelog-**"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "semantic-release"
     }
   ]
 }
