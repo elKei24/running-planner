@@ -3,6 +3,8 @@ import { startOfWeek, today, weekday } from '@/domain/dates';
 import type { LocalDate, Weekday } from '@/domain/dates';
 import { SCHEMA_VERSION } from '@/domain/types';
 import type { Athlete, Goal, LogEntry, PlanEvent, PlannerState, Schedule, Units } from '@/domain/types';
+import { adherence } from '@/planner/adherence';
+import type { WeekAdherence } from '@/planner/adherence';
 import { plan } from '@/planner/plan';
 import { clearState, defaultStorage, loadState, saveState } from './persist';
 import type { Storage } from './persist';
@@ -29,6 +31,9 @@ export const loadError = signal<{ message: string; raw: string } | null>(null);
 export const persistFailed = signal(false);
 
 export const schedule = computed<Schedule | null>(() => (state.value ? plan(state.value, todayDate.value) : null));
+
+/** Planned against logged volume for the last completed weeks; what the plan-health card shows. */
+export const recentAdherence = computed<WeekAdherence[]>(() => (state.value ? adherence(state.value, todayDate.value) : []));
 
 export const currentWeek = computed(() => {
   const s = schedule.value;

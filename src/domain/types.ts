@@ -149,7 +149,10 @@ export interface WeeklyLoad {
   km: number;
   runs: number;
   longestKm: number;
-  /** Load the fitness model expected for this week (0 when unknown). */
+  /**
+   * Load the fitness model expected for this week (0 when unknown): the level it
+   * started from, not what the plan asked for. See `planner/adherence.ts` for that.
+   */
   expectedKm: number;
 }
 

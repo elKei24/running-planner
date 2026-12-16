@@ -46,6 +46,9 @@
 - The week availability form starts with every day of the chosen week that no break or injury
   blocks, instead of the default run days.
 
+- The plan-health card compares the last weeks with what the plan asked for, rebuilt as of each
+  week's Monday, instead of with the fitness model's level (ADR 0021).
+
 ## Open ideas (not scheduled)
 
 - GPX/FIT file import for logging.
