@@ -37,6 +37,10 @@ that:
    with the easy run it replaced, a missed long run or quality session moves to a later day when
    the spacing allows, a missed easy run is dropped. A run on its planned day counts as that
    session, so following the plan changes nothing (ADR 0019).
+4. **Adherence is measured against the plan, not the model.** The plan-health card compares each
+   completed week's log with what the plan asked for on that week's Monday, rebuilt by running the
+   planner as of that date (`planner/adherence.ts`). A step-back, a block or a plan lowered after
+   a missed run count as planned, not as running less (ADR 0021).
 
 ## Layers
 
@@ -51,6 +55,7 @@ src/
     template.ts   one week → sessions (which day, which type, how far, descriptions)
     events.ts     overlays by date: tune-up races, goal race week, post-race recovery
     adapt.ts      the current week, fitted to what has been logged so far
+    adherence.ts  planned against logged volume for the last completed weeks (plan-health card)
     plan.ts       orchestrates the above and produces warnings
   store/     schema validation, migrations, localStorage persistence, Preact signals
   io/        JSON export/import, iCalendar export

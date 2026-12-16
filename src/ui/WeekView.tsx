@@ -4,7 +4,7 @@ import { addDays, diffDays, formatDate, startOfWeek } from '@/domain/dates';
 import { expectedHr, formatHrRange } from '@/domain/heartRate';
 import type { LogEntry, Session, Week } from '@/domain/types';
 import { formatDuration } from '@/planner/paces';
-import { entriesOn, excludeDay, schedule, state, todayDate } from '@/store/state';
+import { entriesOn, excludeDay, recentAdherence, schedule, state, todayDate } from '@/store/state';
 import { km, paceRange, PHASE_LABEL, TYPE_LABEL } from './format';
 import { LogDialog } from './LogDialog';
 import { SessionCard } from './SessionCard';
@@ -182,13 +182,17 @@ function TodayCard({ session, entries, maxHr, onLog }: { session: Session; entri
   );
 }
 
-/** Adherence over the last four completed weeks and where the fitness level is heading. */
+/**
+ * Adherence over the last four completed weeks and where the fitness level is heading.
+ * Logged volume is compared with what the plan asked for in each of those weeks (ADR 0021),
+ * so a step-back, a block or a plan lowered after a missed run do not count as running less.
+ */
 function PlanHealth() {
   const sched = schedule.value!;
-  const recent = sched.fitness.history.slice(-4).filter((w) => w.expectedKm > 0);
+  const recent = recentAdherence.value.filter((w) => w.plannedKm > 0);
   if (recent.length === 0) return null;
-  const actual = recent.reduce((a, w) => a + w.km, 0);
-  const expected = recent.reduce((a, w) => a + w.expectedKm, 0);
+  const actual = recent.reduce((a, w) => a + w.loggedKm, 0);
+  const expected = recent.reduce((a, w) => a + w.plannedKm, 0);
   const adherence = Math.round((actual / expected) * 100);
   const level = sched.fitness.levelKm;
   const start = state.value!.athlete.weeklyKmRecent;

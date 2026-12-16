@@ -155,6 +155,38 @@ describe('views', () => {
     await waitFor(() => expect(state.value!.events).toHaveLength(4));
   });
 
+  it('plan health measures the last weeks against what the plan asked for', async () => {
+    // Live through four completed weeks, logging exactly what was planned. One of them is a step-back week.
+    const mondays = ['2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30'];
+    const live = (skipWeek?: string) => {
+      let stepBacks = 0;
+      for (const monday of mondays) {
+        todayDate.value = monday;
+        const week = schedule.value!.weeks[0]!;
+        if (week.isStepBack) stepBacks++;
+        if (monday === skipWeek) continue;
+        for (const x of week.sessions) if (x.distanceKm > 0) logRun({ date: x.date, distanceKm: x.distanceKm });
+      }
+      expect(stepBacks).toBe(1);
+      todayDate.value = '2026-12-07';
+    };
+    live();
+    navigate('week');
+    render(<App />);
+    expect(screen.getByText(/Last 4 weeks: 100 % of planned volume/)).toBeTruthy();
+    expect(screen.getByText(/On track/)).toBeTruthy();
+
+    // A week with nothing logged is a shortfall in that week only. The plan is lowered for the
+    // weeks after it, and following that lowered plan counts as met, so the card reads about 70 %.
+    cleanup();
+    for (const e of state.value!.log) removeLog(e.id);
+    live('2026-11-16');
+    render(<App />);
+    const card = screen.getByText(/Last 4 weeks:/).closest('.alert')!;
+    expect(card.textContent).toMatch(/Last 4 weeks: (6|7)\d % of planned volume/);
+    expect(card.textContent).toContain('A few sessions slipped');
+  });
+
   it('settings accept a custom goal and reference distance', async () => {
     navigate('settings');
     render(<App />);
