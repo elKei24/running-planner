@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { addDays } from '@/domain/dates';
 import type { Session, SessionType } from '@/domain/types';
 import { adaptWeek } from './adapt';
@@ -161,12 +161,29 @@ describe('adaptWeek', () => {
     expect(out).toBe(blocked);
   });
 
-  it('property: stays within the plan for any week and any log', () => {
+  it('sends a moved long run day back to rest when the long run is then done early on an easy day', () => {
+    // Mon easy · Tue long · Wed easy · Thu rest · Fri easy · Sat easy · Sun rest; only Thursday is open for a moved run.
+    const plan = week([['easy', 3], ['long', 16], ['easy', 3], ['rest', 0], ['easy', 3], ['easy', 3], ['rest', 0]]);
+    const open = new Set([DATES[3]!]);
+    // Tuesday's long run is missed and moves to Thursday; Wednesday's 12.8 km then counts as the long run.
+    const out = adaptWeek(plan, log(3, 0, 12.8), open, plan);
+    expect(out[1]).toMatchObject({ type: 'rest' });
+    expect(out[2]).toMatchObject({ type: 'long', distanceKm: 16 });
+    // Thursday was never a run day: it does not inherit Wednesday's easy run, it goes back to rest.
+    expect(out[3]).toMatchObject({ type: 'rest', distanceKm: 0 });
+    expect(out.slice(4)).toEqual(plan.slice(4));
+    // Running long on Thursday after all swaps back: Thursday is the long run and Wednesday the easy run.
+    const back = adaptWeek(plan, log(3, 0, 12.8, 16), open, plan);
+    expect(back[2]).toMatchObject({ type: 'easy', distanceKm: 3 });
+    expect(back[3]).toMatchObject({ type: 'long', distanceKm: 16 });
+  });
+
+  it('property: stays within the plan for any week and any log', async () => {
     const arbSession = fc.oneof(
       fc.constant<[SessionType, number]>(['rest', 0]),
       fc.tuple(fc.constantFrom<SessionType>('easy', 'recovery', 'long', 'tempo', 'intervals', 'marathonPace', 'race'), fc.integer({ min: 3, max: 30 })),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(arbSession, { minLength: 7, maxLength: 7 }),
         fc.array(fc.oneof(fc.constant(0), fc.double({ min: 0.5, max: 30, noNaN: true })), { maxLength: 7 }),

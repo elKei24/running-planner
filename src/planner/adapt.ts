@@ -137,7 +137,11 @@ export function adaptWeek(sessions: Session[], logged: Map<LocalDate, number>, o
       // An easy day run long enough to be the long run (and clearly more than the easy run planned): the two swap.
       if (l && isEasyRun(s) && longEnough(km, l) && !longEnough(s.distanceKm, l)) {
         if (long > i) {
-          const placed: Session = { ...s, id: `${l.date}-${s.type}`, date: l.date, description: `${s.description} Swapped with the long run, done on ${dayName(s)}.`, adjusted: true };
+          // The easy run takes the long run's day. Unless the long run was only moved there from a missed day:
+          // a day planned as rest carries nothing but a moved key session (ADR 0019), so it goes back to rest.
+          const placed: Session = isRun(sessions[long]!)
+            ? { ...s, id: `${l.date}-${s.type}`, date: l.date, description: `${s.description} Swapped with the long run, done on ${dayName(s)}.`, adjusted: true }
+            : rest(l, `Long run already done on ${dayName(s)}.`);
           set(long, placed);
           swap = { early: i, late: long, long: l, placed, restore: s };
         } else {
