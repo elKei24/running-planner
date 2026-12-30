@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import {
   addDays,
   dateRange,
@@ -61,8 +61,8 @@ describe('dates', () => {
     expect(today(new Date(2026, 10, 6, 23, 30))).toBe('2026-11-06');
   });
 
-  it('addDays/diffDays round-trip for any date and offset', () => {
-    fc.assert(
+  it('addDays/diffDays round-trip for any date and offset', async () => {
+    await fc.assert(
       fc.property(arbDate, fc.integer({ min: -5000, max: 5000 }), (d, n) => {
         const moved = addDays(d, n);
         expect(isLocalDate(moved)).toBe(true);
@@ -71,8 +71,8 @@ describe('dates', () => {
     );
   });
 
-  it('startOfWeek is idempotent and always a Monday', () => {
-    fc.assert(
+  it('startOfWeek is idempotent and always a Monday', async () => {
+    await fc.assert(
       fc.property(arbDate, (d) => {
         const monday = startOfWeek(d);
         expect(weekday(monday)).toBe(0);

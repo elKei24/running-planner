@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { periodize, phasePosition, taperFractions } from './periodize';
 
 describe('periodize', () => {
@@ -19,9 +19,9 @@ describe('periodize', () => {
     expect(periodize(1)).toMatchObject({ taperWeeks: 1, peakWeeks: 0, buildWeeks: 0, baseWeeks: 0 });
   });
 
-  it('always produces exactly n phases, ordered base → build → peak → taper', () => {
+  it('always produces exactly n phases, ordered base → build → peak → taper', async () => {
     const order: Record<string, number> = { base: 0, build: 1, maintain: 2, peak: 3, taper: 4 };
-    fc.assert(
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 60 }), (n) => {
         const { phases } = periodize(n);
         expect(phases).toHaveLength(n);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import type { Weekday } from '@/domain/dates';
 import type { Phase } from '@/domain/types';
 import { paceZones } from './paces';
@@ -73,8 +73,8 @@ describe('chooseRunDays', () => {
     }
   });
 
-  it('uses every run day it is given', () => {
-    fc.assert(
+  it('uses every run day it is given', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 6 }),
         fc.integer({ min: 1, max: 7 }),
@@ -97,8 +97,8 @@ describe('chooseRunDays', () => {
     expect(r.long).toBe(5);
   });
 
-  it('never schedules more run days than available or requested', () => {
-    fc.assert(
+  it('never schedules more run days than available or requested', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 6 }),
         fc.integer({ min: 1, max: 7 }),
@@ -136,8 +136,8 @@ describe('distribute', () => {
     for (const k of d.easyKm) expect(k).toBeGreaterThanOrEqual(4);
   });
 
-  it('never allocates more than the target (within rounding) for any inputs', () => {
-    fc.assert(
+  it('never allocates more than the target (within rounding) for any inputs', async () => {
+    await fc.assert(
       fc.property(
         fc.double({ min: 0, max: 150, noNaN: true }),
         fc.constantFrom<Phase>('base', 'build', 'maintain', 'peak', 'taper'),

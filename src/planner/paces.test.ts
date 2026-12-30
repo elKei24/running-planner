@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import {
   formatDuration,
   formatPace,
@@ -26,8 +26,8 @@ describe('VDOT model', () => {
     expect(marathon / 60).toBeLessThan(188);
   });
 
-  it('round-trips: predicting the reference distance returns the reference time', () => {
-    fc.assert(
+  it('round-trips: predicting the reference distance returns the reference time', async () => {
+    await fc.assert(
       fc.property(
         fc.double({ min: 3, max: 42.195, noNaN: true }),
         fc.double({ min: 200, max: 480, noNaN: true }), // sec/km

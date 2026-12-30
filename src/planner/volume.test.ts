@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import type { Phase } from '@/domain/types';
 import { periodize } from './periodize';
 import { computeVolumes, STEP_BACK_FACTOR } from './volume';
@@ -70,8 +70,8 @@ describe('computeVolumes', () => {
     expect(vols[56]!.targetKm).toBeLessThan(30); // race week
   });
 
-  it('never exceeds the peak or the ramp limit for any level/peak/length', () => {
-    fc.assert(
+  it('never exceeds the peak or the ramp limit for any level/peak/length', async () => {
+    await fc.assert(
       fc.property(
         fc.double({ min: 10, max: 120, noNaN: true }),
         fc.double({ min: 10, max: 150, noNaN: true }),
