@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { addDays } from '@/domain/dates';
 import type { LogEntry, PlannerState } from '@/domain/types';
 import { estimateFitness, levelResponse, weeklyLoads } from './fitness';
@@ -22,8 +22,8 @@ function run(date: string, km: number): LogEntry {
 }
 
 describe('levelResponse', () => {
-  it('is monotone, continuous and bounded', () => {
-    fc.assert(
+  it('is monotone, continuous and bounded', async () => {
+    await fc.assert(
       fc.property(fc.double({ min: 0, max: 3, noNaN: true }), fc.double({ min: 0, max: 0.1, noNaN: true }), (r, d) => {
         expect(levelResponse(r + d)).toBeGreaterThanOrEqual(levelResponse(r) - 1e-9);
         expect(levelResponse(r)).toBeGreaterThanOrEqual(0.7);
@@ -108,8 +108,8 @@ describe('estimateFitness', () => {
     expect(estimateFitness(s, '2026-10-12').levelKm).toBeCloseTo(28, 0);
   });
 
-  it('never drops below 70 % of the previous level in one week, for any log', () => {
-    fc.assert(
+  it('never drops below 70 % of the previous level in one week, for any log', async () => {
+    await fc.assert(
       fc.property(fc.array(fc.double({ min: 0, max: 30, noNaN: true }), { maxLength: 7 }), (kms) => {
         const log = kms.map((km, i) => run(addDays('2026-10-05', i), km));
         const f = estimateFitness(state({ log }), '2026-10-12');

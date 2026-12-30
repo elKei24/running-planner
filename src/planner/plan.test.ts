@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { addDays, startOfWeek, weekday } from '@/domain/dates';
 import type { LogEntry, PlannerState, Schedule } from '@/domain/types';
 import { plan } from './plan';
@@ -310,9 +310,9 @@ describe('plan', () => {
     expect(s.weeks[5]!.sessions.every((x) => x.pace === undefined)).toBe(true);
   });
 
-  it('property: every schedule is well-formed for random athletes, dates and events', () => {
+  it('property: every schedule is well-formed for random athletes, dates and events', async () => {
     const arbDay = fc.integer({ min: 0, max: 6 });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.record({
           weeklyKmRecent: fc.double({ min: 0, max: 120, noNaN: true }),
