@@ -171,6 +171,73 @@ describe('plan', () => {
     expect(two.weeks[2]!.sessions.some((x) => isQuality(x.type))).toBe(true);
   });
 
+  describe('returning from a break', () => {
+    const start = '2026-09-07';
+    const back = (off: number) => addDays(start, 7 * (6 + off));
+    /** Follow the plan for six weeks, take `off` weeks off, then follow it for ten more. */
+    const live = (off: number, reason?: 'vacation' | 'illness') => {
+      const state = baseState({ createdAt: start, goal: { date: '2027-04-25', distanceKm: 42.195 }, athlete: { ...baseState().athlete, longestRecentRunKm: 18, peakWeeklyKm: 60 } });
+      if (reason) state.events = [{ id: 'b', kind: 'block', from: back(0), to: addDays(back(off), -1), reason }];
+      const follow = (monday: string) => {
+        const s = plan(state, monday);
+        state.log = [...state.log, ...s.weeks[0]!.sessions.filter((x) => x.distanceKm > 0).map((x) => ({ id: x.id, date: x.date, distanceKm: x.distanceKm }))];
+        return s;
+      };
+      const before = Array.from({ length: 6 }, (_, i) => follow(addDays(start, 7 * i)));
+      const after = Array.from({ length: 10 }, (_, i) => follow(addDays(back(off), 7 * i)));
+      return { before: weekKm(before[5]!, 0), forecast: after[0]!, lived: after.map((s) => s.weeks[0]!) };
+    };
+    const share = (r: ReturnType<typeof live>, week: number) => r.lived[week]!.targetKm / r.before;
+    const hasQuality = (w: Schedule['weeks'][number]) => w.sessions.some((x) => ['tempo', 'intervals', 'marathonPace'].includes(x.type));
+
+    it('goes about 50 % → 75 % → 100 % after two weeks off, without a step-back in between', () => {
+      const r = live(2);
+      expect(share(r, 0)).toBeCloseTo(0.5, 1);
+      expect(share(r, 1)).toBeCloseTo(0.75, 1);
+      expect(share(r, 2)).toBeGreaterThan(0.93);
+      expect(r.lived.slice(0, 3).some((w) => w.isStepBack)).toBe(false);
+      expect(r.lived[1]!.notes.join(' ')).toContain('before the break');
+      expect(r.lived[9]!.notes.join(' ')).not.toContain('before the break');
+    });
+
+    it('keeps the second easy-only week once the first is done', () => {
+      expect(live(2).lived.slice(0, 3).map(hasQuality)).toEqual([false, false, true]);
+      expect(live(2, 'illness').lived.slice(0, 4).map(hasQuality)).toEqual([false, false, false, true]);
+    });
+
+    it('forecasts on the first day back what following the plan then asks for', () => {
+      for (const off of [1, 2, 4]) {
+        const r = live(off);
+        for (let i = 0; i < 4; i++) expect(Math.abs(r.forecast.weeks[i]!.targetKm - r.lived[i]!.targetKm)).toBeLessThanOrEqual(2);
+      }
+    });
+
+    it('does not start from scratch after four weeks off', () => {
+      const r = live(4);
+      expect(share(r, 0)).toBeGreaterThan(0.35);
+      expect(share(r, 4)).toBeGreaterThan(0.8);
+      expect(r.lived[0]!.sessions.find((x) => x.type === 'long')!.distanceKm).toBeGreaterThanOrEqual(8);
+    });
+
+    it('comes back more slowly from an illness than from a vacation', () => {
+      const vacation = live(2, 'vacation');
+      const illness = live(2, 'illness');
+      expect(illness.lived[0]!.targetKm).toBe(vacation.lived[0]!.targetKm);
+      for (const i of [1, 2]) expect(illness.lived[i]!.targetKm).toBeLessThan(vacation.lived[i]!.targetKm);
+      expect(share(illness, 4)).toBeGreaterThan(0.9);
+    });
+
+    it('plans the same return for a break that is still ahead', () => {
+      const vacation = { id: 'v', kind: 'block' as const, from: '2026-12-07', to: '2026-12-20', reason: 'vacation' as const };
+      const km = (events: PlannerState['events']) => plan(baseState({ events }), '2026-11-02').weeks.map((w) => w.targetKm);
+      const v = km([vacation]);
+      const ill = km([{ ...vacation, reason: 'illness' }]);
+      expect(v.slice(5, 7)).toEqual([0, 0]);
+      expect(v[9]! / v[4]!).toBeGreaterThan(0.9);
+      expect(ill[8]!).toBeLessThan(v[8]!);
+    });
+  });
+
   it('uses the units preference in generated titles', () => {
     const s = plan(baseState({ prefs: { units: 'mi' } }), '2026-11-02');
     expect(s.weeks[5]!.sessions.find((x) => x.type === 'long')!.title).toMatch(/mi$/);

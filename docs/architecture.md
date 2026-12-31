@@ -12,8 +12,8 @@ plan(state, today) → Schedule
 availability overrides) and the training log. Every render derives the whole schedule from that
 document and today's date. Adaptation therefore needs no special "re-plan" step:
 
-- A skipped week is a log with nothing in it. The fitness estimate drops and the next weeks ramp
-  more gently (see `planner/fitness.ts`).
+- A skipped week is a log with nothing in it. The fitness estimate drops, and the next
+  weeks return to the earlier volume step by step (see `planner/level.ts`).
 - A race is an event. The overlay inserts a mini taper before it and recovery after it
   (`planner/events.ts`).
 - A vacation is a block. Those days are removed and the volume curve re-ramps afterwards
@@ -31,7 +31,7 @@ that:
    the Monday of the current week (the *anchor date*). Logging runs during the week does not change
    this week's or next week's volume; the level updates at the week boundary.
 2. **Hysteresis in the level response.** Actual load within ±15 % of the expected load leaves the
-   level unchanged (`levelResponse` in `fitness.ts`).
+   level unchanged (`levelResponse` in `level.ts`).
 3. **The current week only moves when the log departs from it.** `adaptWeek` fits the week to
    what was logged: a run on a rest day replaces an easy run, a long run done early swaps days
    with the easy run it replaced, a missed long run or quality session moves to a later day when
@@ -49,6 +49,7 @@ src/
   domain/    types.ts (persisted schema + derived types), dates.ts (ISO local dates, Monday weeks)
   planner/   pure planning pipeline, no DOM, no I/O
     paces.ts      Daniels VDOT model → pace zones, race predictions
+    level.ts      how the weekly "level" responds to a week, and the return after a break
     fitness.ts    replay the log → sustainable weekly "level" and recent long run
     periodize.ts  weeks → base/build/peak/taper allocation, taper fractions
     volume.ts     forward simulation of weekly volume (ramp limit, step-backs, blocks, taper)

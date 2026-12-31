@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import { addDays } from '@/domain/dates';
 import type { LogEntry, PlannerState } from '@/domain/types';
-import { estimateFitness, levelResponse, weeklyLoads } from './fitness';
+import { estimateFitness, weeklyLoads } from './fitness';
+import { levelResponse } from './level';
 
 function state(partial: Partial<PlannerState> = {}): PlannerState {
   return {
@@ -117,5 +118,32 @@ describe('estimateFitness', () => {
         expect(f.levelKm).toBeLessThanOrEqual(44 + 0.1);
       }),
     );
+  });
+
+  it('keeps the long run from before a break, less a little after a long one', () => {
+    const log = [run('2026-10-11', 20), run('2026-10-18', 21)];
+    const trained = (anchor: string) => estimateFitness(state({ log }), anchor).longRunKm;
+    expect(trained('2026-10-19')).toBe(21);
+    expect(trained('2026-11-02')).toBe(21); // two weeks off
+    expect(trained('2026-11-23')).toBeCloseTo(21 * 0.95 ** 3, 0); // five weeks off
+    // The declared long run survives a break right after setup, too.
+    expect(estimateFitness(state(), '2026-10-19').longRunKm).toBe(15);
+  });
+
+  it('forgets the level before a break when the athlete does not go back to it', () => {
+    const log = Array.from({ length: 20 }, (_, i) => run(addDays('2026-10-19', 7 * i), 20));
+    const at = (weeks: number) => estimateFitness(state({ log }), addDays('2026-10-19', 7 * weeks)).level;
+    expect(at(1).establishedKm).toBe(40);
+    expect(at(10).establishedKm).toBeLessThan(28);
+    expect(at(20)).toMatchObject({ km: at(20).establishedKm });
+  });
+
+  it('is cautious only when an injury or illness block covers the weeks off', () => {
+    const block = (reason: 'vacation' | 'illness', from = '2026-10-05') =>
+      estimateFitness(state({ events: [{ id: 'b', kind: 'block', from, to: addDays(from, 13), reason }] }), '2026-10-19').level;
+    expect(block('vacation').cautious).toBe(false);
+    expect(block('illness').cautious).toBe(true);
+    expect(block('illness').returnStepKm).toBeCloseTo(block('vacation').returnStepKm / 2);
+    expect(block('illness', '2026-10-26').cautious).toBe(false);
   });
 });

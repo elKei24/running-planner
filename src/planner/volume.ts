@@ -1,5 +1,5 @@
-import type { Phase } from '@/domain/types';
-import { levelResponse, MAX_WEEKLY_RAMP } from './fitness';
+import type { LevelState, Phase } from '@/domain/types';
+import { absorbWeek, isReturningFromBreak, MAX_WEEKLY_RAMP, returnKm, settledLevel } from './level';
 import { taperFractions } from './periodize';
 
 export const STEP_BACK_FACTOR = 0.8;
@@ -12,6 +12,8 @@ export interface WeekVolumeInput {
   isStepBack: boolean;
   /** Days in this week that are blocked (vacation, injury, ...). */
   blockedDays: number;
+  /** An injury or illness block covers part of this week. */
+  medical?: boolean;
   /** Multiplier applied for a tune-up race in this week (mini taper). */
   raceFactor: number;
   /** Share of the peak this week's segment aims for (1 normally, 0.9 while maintaining). */
@@ -23,6 +25,10 @@ export interface WeekVolume {
   targetKm: number;
   /** Sustainable level assumed at the end of the week. */
   levelKm: number;
+  /** Step-back actually applied: a week on the way back from a break is not cut again. */
+  isStepBack: boolean;
+  /** The week is on the way back to the volume before a break. */
+  returning: boolean;
 }
 
 /**
@@ -32,19 +38,24 @@ export interface WeekVolume {
  * The ramp rate is recomputed every week from "where we are" to "where we need
  * to be by the end of the peak phase", so any deviation (a skipped week, a
  * vacation) produces a smooth new ramp instead of a jump.
+ *
+ * Up to the level established before a break the return is quicker (ADR 0022).
  */
-export function computeVolumes(levelKm: number, peakKm: number, weeks: WeekVolumeInput[]): WeekVolume[] {
-  let level = Math.max(MIN_LEVEL_KM, levelKm);
+export function computeVolumes(start: number | LevelState, peakKm: number, weeks: WeekVolumeInput[]): WeekVolume[] {
+  const from = typeof start === 'number' ? settledLevel(start) : start;
+  let level: LevelState = { ...from, km: Math.max(MIN_LEVEL_KM, from.km), establishedKm: Math.max(MIN_LEVEL_KM, from.establishedKm) };
   const peak = Math.max(MIN_LEVEL_KM, peakKm);
   const lastPeakIdx = findLastIndex(weeks, (w) => w.phase !== 'taper');
   const taperCount = weeks.filter((w) => w.phase === 'taper').length;
   const fractions = taperFractions(taperCount);
-  let lastPeakLevel = Math.min(level, peak);
+  let lastPeakLevel = Math.min(level.km, peak);
   let taperIdx = 0;
   const out: WeekVolume[] = [];
 
   for (let i = 0; i < weeks.length; i++) {
     const w = weeks[i]!;
+    const returning = w.phase !== 'taper' && isReturningFromBreak(level);
+    const isStepBack = w.isStepBack && !returning;
     let planned: number;
     if (w.phase !== 'taper') {
       const factor = w.targetFactor ?? 1;
@@ -53,15 +64,17 @@ export function computeVolumes(levelKm: number, peakKm: number, weeks: WeekVolum
       let segmentEnd = i;
       while (segmentEnd < lastPeakIdx && weeks[segmentEnd + 1]!.phase !== 'taper' && (weeks[segmentEnd + 1]!.targetFactor ?? 1) === factor) segmentEnd++;
       const rampWeeks = countRampWeeks(weeks, i, segmentEnd);
-      if (!w.isStepBack) {
-        const rate = level >= target ? 1 : Math.min(MAX_WEEKLY_RAMP, Math.pow(target / level, 1 / rampWeeks));
-        level = Math.min(Math.max(level, target), level * rate);
+      if (!isStepBack && !level.hold) {
+        const rate = level.km >= target ? 1 : Math.min(MAX_WEEKLY_RAMP, Math.pow(target / level.km, 1 / rampWeeks));
+        const ramped = Math.min(Math.max(level.km, target), level.km * rate);
+        const km = Math.max(ramped, Math.min(target, returnKm(level)));
+        level = { ...level, km, establishedKm: Math.max(km, level.establishedKm) };
       }
-      lastPeakLevel = Math.min(level, target);
-      planned = w.isStepBack ? lastPeakLevel * STEP_BACK_FACTOR : lastPeakLevel;
+      lastPeakLevel = Math.min(level.km, target);
+      planned = isStepBack ? lastPeakLevel * STEP_BACK_FACTOR : lastPeakLevel;
       // While holding below peak, fitness settles at what is actually run, so the
       // final block ramps up again instead of jumping.
-      if (factor < 1) level = Math.min(level, target);
+      if (factor < 1) level = { ...level, km: Math.min(level.km, target), establishedKm: Math.min(level.establishedKm, target) };
     } else {
       planned = lastPeakLevel * (fractions[taperIdx] ?? fractions[fractions.length - 1] ?? 0.4);
       taperIdx++;
@@ -70,9 +83,9 @@ export function computeVolumes(levelKm: number, peakKm: number, weeks: WeekVolum
     const reduction = Math.max(0, 1 - w.blockedDays / 7) * w.raceFactor;
     planned *= reduction;
     // A reduced week (block, mini-taper) lowers the level the next week starts from.
-    if (w.phase !== 'taper') level *= levelResponse(reduction);
+    if (w.phase !== 'taper') level = absorbWeek(level, reduction, w.medical);
 
-    out.push({ targetKm: round1(planned), levelKm: round1(level) });
+    out.push({ targetKm: round1(planned), levelKm: round1(level.km), isStepBack, returning });
   }
   return out;
 }

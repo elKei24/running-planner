@@ -156,10 +156,34 @@ export interface WeeklyLoad {
   expectedKm: number;
 }
 
+/** The sustainable weekly volume, and the way back to an earlier one after a break (ADR 0022). */
+export interface LevelState {
+  /** Weekly volume the athlete can sustain now. */
+  km: number;
+  /** Volume sustained before the break; equal to `km` when not returning from one. */
+  establishedKm: number;
+  /** How much the return adds per week. */
+  returnStepKm: number;
+  /** Training missed since the established level, in weeks. */
+  missedWeeks: number;
+  /** Share of the established level left after a long break (0..1). */
+  retained: number;
+  /** Last week was cut short: next week holds the level before it grows again. */
+  hold: boolean;
+  /** An injury or illness was part of the break. */
+  cautious: boolean;
+  /** Consecutive weeks, ending last week, with less than half the expected load. */
+  layoffWeeks: number;
+  /** Easy-only weeks still ahead. */
+  easyWeeks: number;
+}
+
 export interface FitnessEstimate {
   /** Sustainable weekly volume the plan builds from. */
   levelKm: number;
-  /** Longest run the athlete has done recently (cap for next long run). */
+  /** The same level, unrounded, with the memory of the level before a break. */
+  level: LevelState;
+  /** Longest run of the last weeks of training, before a break if there was one (cap for next long run). */
   longRunKm: number;
   /** Actual weekly loads up to (excluding) the anchor week. */
   history: WeeklyLoad[];

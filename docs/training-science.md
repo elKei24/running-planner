@@ -7,7 +7,7 @@ than a finding, it says so. Sources are listed at the end.
 
 - **No more than ~10 % increase per week** (`MAX_WEEKLY_RAMP = 1.1`). The "10 % rule" has weak
   direct evidence but is the consensus guard rail for overuse injury, and the planner never exceeds
-  it. Within that limit the ramp is spread evenly over the available weeks, so a long build ramps at
+  it, except on the way back to a volume from before a break (below). Within that limit the ramp is spread evenly over the available weeks, so a long build ramps at
   3–5 %/week rather than 10 %.
 - **Step-back weeks every fourth week** at 80 % of the surrounding weeks (`STEP_BACK_FACTOR`).
   Periodic unloading is standard practice in every mainstream marathon programme (Pfitzinger,
@@ -16,14 +16,28 @@ than a finding, it says so. Sources are listed at the end.
 - **Acute load relative to chronic load.** Rather than a rolling average ACWR (which has well-known
   artefacts, see Impellizzeri et al. 2020), the planner keeps a single "sustainable level" that
   responds to each completed week: unchanged within ±15 %, +10 % at most, and down to −30 % for a
-  week with no running. One week off → about 75 % of the previous level; two weeks → about 50 %.
-  These are the usual return-to-running numbers after a short layoff.
+  week with no running. One week off → 70 % of the previous level; two weeks → about 50 %.
+  These follow the usual return-to-running advice after a short layoff.
 
 ## Returning after a layoff
 
-- A completed week with less than half the expected load counts as a layoff week. After one, the
-  next week has no quality sessions; after two or more, the next two weeks are easy only
-  (`layoffWeeks`, ADR 0010). Volume is handled separately by the level response.
+- **The load drops much more than the fitness.** Two weeks without running cost trained runners about
+  4 % of VO2max and 9 % of time to exhaustion (Houmard et al. 1992). Losses grow with longer breaks,
+  4–14 % of VO2max within four weeks in highly trained athletes (Mujika & Padilla 2000). Starting at
+  about half the volume is there for tendons, bones and muscles, not because the fitness is gone.
+- **So the planner returns to the earlier volume instead of building it again** (`level.ts`, ADR
+  0022). The return takes about as long as the break: 50 → 75 → 100 % after two weeks off. This is
+  quicker than 10 % per week, which applies again beyond the earlier volume. The size of the steps
+  is a judgement call.
+- **After two weeks the loss slows down** (10 % instead of 30 % per empty week), and the volume to
+  return to fades by 5 % per week. Four weeks off → start at 40 %, return to 90 %. Judgement call.
+- **After an injury or illness the return takes twice as long**, provided the break was entered with
+  that reason. Judgement call.
+- **Easy running first.** A completed week with less than half the expected load counts as a layoff
+  week. After one, the next week has no quality sessions; after two or more, the next two weeks are
+  easy only (ADR 0010), plus one after an injury or illness.
+- The long run is taken from the last four weeks of training before the break and limited to 60 % of
+  the reduced week. Step-back weeks are left out until the return is complete.
 
 ## Intensity distribution
 
@@ -62,8 +76,8 @@ than a finding, it says so. Sources are listed at the end.
 - **Marathon-pace finishes progress** through the peak phase: every other long run (and the last
   one) ends with 30 % → 40 % → 50 % of its distance at goal pace (`marathonPaceShare`, ADR 0012).
 - **Growth capped relative to what was recently done**: the first long run is at most 3 km longer
-  than the longest run of the last four weeks, then +2.5 km per ramp week. This is the adaptive
-  counterpart of the volume rule and is what prevents a 30 km long run appearing after a month off.
+  than the longest run of the last four weeks of training, then +2.5 km per ramp week. This is the adaptive
+  counterpart of the volume rule. After a break the reduced week limits the long run as well.
 - The long run is always the longest run of the week; easy runs are capped by it.
 
 ## Taper
@@ -124,6 +138,11 @@ warned; with fewer than 12 weeks a milder warning is shown. 16–18 weeks is the
 
 - Daniels, J. & Gilbert, J. (1979). *Oxygen Power: Performance Tables for Distance Runners.*
 - Daniels, J. (2014). *Daniels' Running Formula*, 3rd ed. Human Kinetics.
+- Houmard, J. et al. (1992). Effect of short-term training cessation on performance measures in
+  distance runners. *Int J Sports Med* 13(8):572–6.
+- Mujika, I. & Padilla, S. (2000). Detraining: loss of training-induced physiological and
+  performance adaptations. Part I. *Sports Med* 30(2):79–87. Figures as cited in a 2022
+  meta-analysis (PMC9398774).
 - Tanaka, H., Monahan, K. D. & Seals, D. R. (2001). Age-predicted maximal heart rate revisited.
   *J Am Coll Cardiol* 37(1):153–6.
 - Pfitzinger, P. & Douglas, S. (2019). *Advanced Marathoning*, 3rd ed. Human Kinetics.

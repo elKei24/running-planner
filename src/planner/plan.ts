@@ -12,7 +12,7 @@ import type {
 } from '@/domain/types';
 import { adaptWeek } from './adapt';
 import { applyGoalRace, applyRaces } from './events';
-import { estimateFitness } from './fitness';
+import { estimateFitness, isMedicalWeek } from './fitness';
 import { formatDuration, paceZones, vdotFromRace } from './paces';
 import { FAST_STRATEGY_MIN_WEEKS, periodize, phasePosition } from './periodize';
 import { buildWeek, establishedLongRunFloor, maintainLongRunBoost, marathonLongRunFloor, MAX_LONG_RUN_KM } from './template';
@@ -66,16 +66,16 @@ export function plan(state: PlannerState, todayDate: LocalDate): Schedule {
       i !== lastPeakIdx - 1 &&
       blockedDays < 3;
     const hasBRace = races.some((r) => r.priority === 'B' && startOfWeek(r.date) === start);
-    return { phase, isStepBack, blockedDays, raceFactor: hasBRace ? B_RACE_WEEK_FACTOR : 1, targetFactor: phase === 'maintain' ? MAINTAIN_FACTOR : 1 };
+    return { phase, isStepBack, blockedDays, medical: isMedicalWeek(blocks, start), raceFactor: hasBRace ? B_RACE_WEEK_FACTOR : 1, targetFactor: phase === 'maintain' ? MAINTAIN_FACTOR : 1 };
   });
-  const volumes = computeVolumes(fitness.levelKm, state.athlete.peakWeeklyKm, volumeInputs);
+  const volumes = computeVolumes(fitness.level, state.athlete.peakWeeklyKm, volumeInputs);
 
   // Long-run cap grows a little every ramp week, and never exceeds ~3 hours.
   const timeCapKm = paces ? (MAX_LONG_RUN_MINUTES * 60) / ((paces.easy.minSecPerKm + paces.easy.maxSecPerKm) / 2) : MAX_LONG_RUN_KM;
   let rampIndex = 0;
   const units = state.prefs.units;
-  // Return to running after a layoff: one easy-only week, two after a longer break.
-  const easyOnlyWeeks = Math.min(2, fitness.layoffWeeks);
+  // Return to running after a layoff: one easy-only week, two after a longer break, one more after injury or illness.
+  const { easyWeeks, missedWeeks, cautious, establishedKm } = fitness.level;
   const weeks: Week[] = phases.map((phase, i) => {
     const start = weekStarts[i]!;
     const vol = volumes[i]!;
@@ -85,7 +85,7 @@ export function plan(state: PlannerState, todayDate: LocalDate): Schedule {
       timeCapKm,
       fitness.longRunKm + LONG_RUN_FIRST_STEP_KM + LONG_RUN_WEEKLY_STEP_KM * rampIndex,
     );
-    if (phase !== 'taper' && !vin.isStepBack) rampIndex++;
+    if (phase !== 'taper' && !vol.isStepBack) rampIndex++;
 
     const override = state.events.find((e) => e.kind === 'availability' && e.weekOf === start);
     const availableDays = override && override.kind === 'availability' ? override.days : ALL_DAYS;
@@ -98,21 +98,21 @@ export function plan(state: PlannerState, todayDate: LocalDate): Schedule {
     // The week the plan was created in is usually partial: pro-rate its volume.
     const partial = start === createdWeek ? (7 - weekday(state.createdAt)) / 7 : 1;
     const { ordinal: phaseOrdinal, length: phaseLength } = phasePosition(phases, i);
-    const easyOnly = i < easyOnlyWeeks && phase !== 'taper';
+    const easyOnly = i < easyWeeks && phase !== 'taper';
     // Never below what the athlete already runs (share of the full week, so a partial
     // first week keeps its long run), and at least the marathon target in the peak phase.
     const finalBuild = phase === 'build' && phases[i + (phaseLength - phaseOrdinal)] === 'peak';
     const longFloorKm = Math.max(
       establishedLongRunFloor(fitness.longRunKm, vol.targetKm),
       easyOnly ? 0 : marathonLongRunFloor(state.goal.distanceKm, phase, vol.targetKm * partial, phaseOrdinal, finalBuild),
-      easyOnly || vin.isStepBack ? 0 : maintainLongRunBoost(phase, vol.targetKm, phaseOrdinal),
+      easyOnly || vol.isStepBack ? 0 : maintainLongRunBoost(phase, vol.targetKm, phaseOrdinal),
     );
     const input: WeekTemplateInput = {
       index: i,
       startDate: start,
       phase,
       targetKm: Math.round(vol.targetKm * partial * 10) / 10,
-      isStepBack: vin.isStepBack,
+      isStepBack: vol.isStepBack,
       isRaceWeek,
       daysPerWeek: state.athlete.daysPerWeek,
       longRunDay: state.athlete.longRunDay,
@@ -129,8 +129,9 @@ export function plan(state: PlannerState, todayDate: LocalDate): Schedule {
     };
     const sessions = buildWeek(input);
     const notes: string[] = [];
-    if (easyOnly) notes.push(fitness.layoffWeeks >= 2 ? 'Back after a break: easy running only while the body re-adapts.' : 'Light week last week: easy running only, intensity returns next week.');
-    if (vin.isStepBack) notes.push('Step-back week: lower volume so the previous weeks can sink in.');
+    if (easyOnly) notes.push(missedWeeks >= 1.5 || cautious ? 'Back after a break: easy running only while the body re-adapts.' : 'Light week last week: easy running only, intensity returns next week.');
+    if (vol.returning) notes.push('Returning to your volume from before the break. That goes faster than building it the first time, but stop and take an extra easy day if something hurts.');
+    if (vol.isStepBack) notes.push('Step-back week: lower volume so the previous weeks can sink in.');
     if (phase === 'taper' && !isRaceWeek) notes.push('Taper: volume drops, intensity stays. Trust the work.');
     if (vin.blockedDays > 0) notes.push(`${vin.blockedDays} day${vin.blockedDays > 1 ? 's' : ''} blocked this week; volume reduced.`);
     if (override) notes.push('Custom availability applied this week.');
@@ -139,7 +140,7 @@ export function plan(state: PlannerState, todayDate: LocalDate): Schedule {
       const blockStart = weekStarts[phases.indexOf('build', i)];
       notes.push(`Maintaining about ${Math.round(MAINTAIN_FACTOR * 100)} % of peak volume with varied quality.${blockStart ? ` The marathon block starts ${formatDate(blockStart, { year: true })}.` : ''}`);
     }
-    return { index: i, startDate: start, phase, targetKm: vol.targetKm, isStepBack: vin.isStepBack, isRaceWeek, sessions, notes };
+    return { index: i, startDate: start, phase, targetKm: vol.targetKm, isStepBack: vol.isStepBack, isRaceWeek, sessions, notes };
   });
 
   // Overlays operate on the flat date → session map.
@@ -169,7 +170,7 @@ export function plan(state: PlannerState, todayDate: LocalDate): Schedule {
 
   for (const w of weeks) w.targetKm = Math.round(w.sessions.reduce((a, s) => a + s.distanceKm, 0) * 10) / 10;
 
-  warnings.push(...collectWarnings(state, totalWeeks, fitness.levelKm, paces?.predictedGoalTimeSec, races, blocks, weeks, timeCapKm));
+  warnings.push(...collectWarnings(state, totalWeeks, Math.max(fitness.levelKm, establishedKm), paces?.predictedGoalTimeSec, races, blocks, weeks, timeCapKm));
   return { weeks, warnings, paces, fitness, anchorDate };
 }
 

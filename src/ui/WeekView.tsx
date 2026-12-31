@@ -205,7 +205,7 @@ function PlanHealth() {
         ? 'On track. Keep stacking consistent weeks.'
         : adherence >= 60
           ? 'A few sessions slipped. The coming weeks are scaled to what you actually ran, so just pick up where you are.'
-          : 'Most of the recent plan was missed. Volume has been reset to a safe level; the ramp starts again from here.';
+          : 'Most of the recent plan was missed. Volume starts lower and returns to where you were step by step, so there is nothing to catch up on.';
   return (
     <div class={`alert ${tone}`} role="status">
       <strong>Last {recent.length} week{recent.length > 1 ? 's' : ''}: {adherence} % of planned volume</strong> · fitness level {trend === 'up' ? '↑' : trend === 'down' ? '↓' : '→'} {Math.round(level)} km/week. {text}
