@@ -36,9 +36,16 @@ than a finding, it says so. Sources are listed at the end.
 - **Easy running first.** A completed week with less than half the expected load counts as a layoff
   week. After one, the next week has no quality sessions; after two or more, the next two weeks are
   easy only (ADR 0010), plus one after an injury or illness.
-- **Fewer runs, not very short ones** (ADR 0023). The long run, taken from the last four weeks of
+- **Fewer runs, not very short ones** (ADR 0023; with enough logged runs, ADR 0024 applies instead). The long run, taken from the last four weeks of
   normal training, shrinks in proportion to the week. The rest goes into easy runs of at least 8 km,
   or 90 % of the usual easy run if that is shorter. Judgement call. Step-back weeks are left out until the return is complete.
+
+## Running days
+
+- **The number of days per week is a maximum.** The typical easy run comes from the log
+  (`typicalEasyRunKm`, ADR 0024). A day is added only when every easy run stays at 90 % of that length
+  or more; until then the week has fewer runs. Judgement call: spreading the same volume over more,
+  shorter runs is just as valid, but not what the athlete is used to. The taper keeps its frequency.
 
 ## Intensity distribution
 

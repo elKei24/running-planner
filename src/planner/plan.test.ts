@@ -230,7 +230,7 @@ describe('plan', () => {
     it('shrinks the long run with the week and plans fewer runs instead of very short ones', () => {
       const r = live(2);
       const kms = r.lived[0]!.sessions.filter((x) => x.distanceKm > 0).map((x) => x.distanceKm);
-      expect(Math.min(...kms)).toBeGreaterThanOrEqual(6);
+      expect(Math.min(...kms)).toBeGreaterThanOrEqual(5);
       expect(Math.max(...kms)).toBeLessThanOrEqual(r.lived[0]!.targetKm / 2 + 0.5);
       // Back at the full volume, the long run is back as well.
       expect(longRun({ weeks: r.lived } as Schedule, 2)!.distanceKm).toBeGreaterThanOrEqual(17);
@@ -466,5 +466,23 @@ describe('plan', () => {
       ),
       { numRuns: 150 },
     );
+  });
+
+  it('adds the fourth running day once the volume carries easy runs of the usual length', () => {
+    // Three weeks of a 9 km easy run, a 6 km tempo and a 20 km long run.
+    const log = ['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23'].flatMap((monday) =>
+      [[1, 9], [3, 6], [4, 9], [6, 20]].map(([d, km]) => ({ id: `${monday}-${d}`, date: addDays(monday, d!), distanceKm: km! })),
+    );
+    const at = (peakWeeklyKm: number, weeklyKmRecent: number) =>
+      plan(baseState({ baselineDate: '2026-11-30', log, athlete: { ...baseState().athlete, daysPerWeek: 4, weeklyKmRecent, longestRecentRunKm: 20, peakWeeklyKm } }), '2026-11-30').weeks[0]!;
+    const runs = (w: Schedule['weeks'][number]) => w.sessions.filter((x) => x.distanceKm > 0);
+    const low = at(39, 39);
+    expect(runs(low)).toHaveLength(3);
+    expect(low.targetKm).toBeCloseTo(39, -1);
+    expect(low.sessions.filter((x) => x.type === 'easy').every((x) => x.distanceKm >= 8)).toBe(true);
+    // The three runs are spread out: never on consecutive days.
+    const days = low.sessions.flatMap((x, d) => (x.distanceKm > 0 ? [d] : []));
+    expect(days.slice(1).every((d, i) => d - days[i]! >= 2)).toBe(true);
+    expect(runs(at(46, 46))).toHaveLength(4);
   });
 });

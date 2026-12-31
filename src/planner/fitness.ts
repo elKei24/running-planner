@@ -6,6 +6,37 @@ import { absorbWeek, fade, isReturning, settledLevel } from './level';
 /** Weeks of training the recent longest run is taken from. */
 export const LONG_RUN_WINDOW_WEEKS = 4;
 
+/** The typical easy run is the median of this many recent runs... */
+export const EASY_RUN_SAMPLE = 12;
+/** ...and unknown with fewer than this. */
+export const MIN_EASY_RUN_SAMPLE = 4;
+
+/**
+ * Length of a typical easy run before `anchorDate` (ADR 0024). The log does not say what kind of run
+ * an entry was, so of each week only the middle counts: not the longest run, with three or more runs
+ * not the shortest either (usually the quality session), and no races.
+ */
+export function typicalEasyRunKm(log: LogEntry[], events: PlanEvent[], anchorDate: LocalDate): number | undefined {
+  const raceDates = new Set(events.flatMap((e) => (e.kind === 'race' ? [e.date] : [])));
+  const weeks = new Map<LocalDate, LogEntry[]>();
+  for (const e of log) {
+    if (e.skipped || e.distanceKm <= 0 || e.date >= anchorDate) continue;
+    const week = startOfWeek(e.date);
+    weeks.set(week, [...(weeks.get(week) ?? []), e]);
+  }
+  const kms = [...weeks.values()]
+    .flatMap((runs) => {
+      const byLength = [...runs].sort((a, b) => a.distanceKm - b.distanceKm);
+      return byLength.slice(runs.length >= 3 ? 1 : 0, -1).filter((e) => !raceDates.has(e.date));
+    })
+    .sort((a, b) => (a.date < b.date ? 1 : -1))
+    .slice(0, EASY_RUN_SAMPLE)
+    .map((e) => e.distanceKm)
+    .sort((a, b) => a - b);
+  if (kms.length < MIN_EASY_RUN_SAMPLE) return undefined;
+  return (kms[Math.floor((kms.length - 1) / 2)]! + kms[Math.ceil((kms.length - 1) / 2)]!) / 2;
+}
+
 /** Whether an injury or illness block covers any day of the week starting on `weekStart`. */
 export function isMedicalWeek(events: PlanEvent[], weekStart: LocalDate): boolean {
   const end = addDays(weekStart, 6);
@@ -78,10 +109,12 @@ export function estimateFitness(state: PlannerState, anchorDate: LocalDate): Fit
   );
   const longRunKm = Math.max(logLongest, beforeBreak * level.retained);
 
+  const typicalEasyKm = typicalEasyRunKm(state.log, state.events, anchorDate);
   return {
     levelKm: round1(level.km),
     level,
     longRunKm: round1(longRunKm),
+    ...(typicalEasyKm ? { typicalEasyKm: round1(typicalEasyKm) } : {}),
     history,
     source: history.length === 0 ? 'declared' : 'log',
     layoffWeeks: level.layoffWeeks,

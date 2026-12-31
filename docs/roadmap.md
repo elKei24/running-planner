@@ -56,6 +56,9 @@
 - The first weeks after a break have fewer runs of a familiar length, a long run that shrinks with
   the week, and are not cut twice when the break ends midweek (ADR 0023).
 
+- Easy runs keep the length the athlete usually runs, taken from the log. Running days are added as
+  the volume allows, up to the number set (ADR 0024).
+
 ## Open ideas (not scheduled)
 
 - GPX/FIT file import for logging.
