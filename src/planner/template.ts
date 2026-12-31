@@ -66,6 +66,14 @@ export const MIN_EASY_RUN_KM = 4;
 /** After a break the reduced week goes into fewer runs of about the usual length, not many short ones. */
 export const RETURN_EASY_RUN_KM = 8;
 
+/** An athlete used to longer easy runs still gets another running day once its easy runs reach this. */
+export const MAX_MIN_EASY_RUN_KM = 10;
+
+/** Shortest easy run worth a running day of its own for an athlete whose easy runs are typically `typicalKm` (ADR 0024). */
+export function minEasyRunKm(typicalKm: number): number {
+  return Math.min(MAX_MIN_EASY_RUN_KM, Math.max(MIN_EASY_RUN_KM, typicalKm * 0.9));
+}
+
 /** Shortest easy run on the way back from a break: 8 km, or 90 % of the usual easy run if that is shorter. */
 export function returnEasyRunKm(phase: Phase, establishedKm: number, daysPerWeek: number): number {
   const usual = (establishedKm * (1 - longRunFraction(phase, establishedKm))) / Math.max(1, daysPerWeek - 1);
@@ -102,6 +110,8 @@ export interface WeekTemplateInput {
   easyOnly?: boolean;
   /** Drop easy runs rather than plan them shorter than this. */
   minEasyKm?: number;
+  /** Length of the athlete's typical easy run, when the log tells. */
+  typicalEasyKm?: number;
   units?: Units;
 }
 
@@ -265,6 +275,8 @@ export interface Distribution {
   longKm: number;
   qualityKm: number[];
   easyKm: number[];
+  /** Extra easy running around each quality session, on top of `qualityKm`. */
+  qualityExtraKm: number;
 }
 
 /** Split the weekly volume between long run, quality sessions and easy days. */
@@ -276,6 +288,7 @@ export function distribute(
   easyDays: number,
   longFloorKm = 0,
   minEasyKm = MIN_EASY_RUN_KM,
+  typicalEasyKm?: number,
 ): Distribution {
   const target = Math.max(0, targetKm);
   const cap = Math.min(longCapKm, MAX_LONG_RUN_KM);
@@ -320,12 +333,22 @@ export function distribute(
     remaining -= Math.max(0, equal - longKm);
     longKm = Math.max(longKm, equal);
   }
+  // With a running day dropped, the easy runs left would get longer than usual: warm-up and
+  // cool-down of the quality sessions take some of it, up to the length of a typical run.
+  let qualityExtraKm = 0;
+  if (typicalEasyKm && easyCount > 0 && easyCount < easyDays && qualityKm.length > 0) {
+    const excess = remaining - easyCount * typicalEasyKm;
+    const room = Math.min(...qualityKm.map((q) => typicalEasyKm - q));
+    qualityExtraKm = Math.floor(Math.max(0, Math.min(excess / qualityKm.length, room)) * 2) / 2;
+    remaining -= qualityExtraKm * qualityKm.length;
+  }
   const easyPer = easyCount > 0 ? Math.min(remaining / easyCount, Math.max(longKm, MIN_EASY_RUN_KM)) : 0;
   const easyKm = Array<number>(easyCount).fill(easyPer);
   return {
     longKm: roundHalf(longKm),
     qualityKm: qualityKm.map(roundHalf),
     easyKm: easyKm.map(roundHalf),
+    qualityExtraKm,
   };
 }
 
@@ -339,10 +362,13 @@ interface QualityStructure {
   description: string;
 }
 
-export function structureQuality(kind: QualityKind, km: number, phase: Phase, units: Units = 'km'): QualityStructure {
-  const wu = km >= 8 ? 2 : 1.5;
-  const cd = km >= 8 ? 1.5 : 1;
-  const work = Math.max(2, km - wu - cd);
+export function structureQuality(kind: QualityKind, km: number, phase: Phase, units: Units = 'km', extraEasyKm = 0): QualityStructure {
+  const baseWu = km >= 8 ? 2 : 1.5;
+  const baseCd = km >= 8 ? 1.5 : 1;
+  const work = Math.max(2, km - baseWu - baseCd);
+  // Extra easy running goes half before, half after; the hard part stays the same.
+  const wu = baseWu + Math.ceil(extraEasyKm) / 2;
+  const cd = baseCd + extraEasyKm - Math.ceil(extraEasyKm) / 2;
   const f = (n: number) => fmtKm(n, units);
   switch (kind) {
     case 'tempo': {
@@ -403,6 +429,7 @@ export function buildWeek(input: WeekTemplateInput): Session[] {
     phaseLength = 1,
     easyOnly = false,
     minEasyKm,
+    typicalEasyKm,
     units = 'km',
   } = input;
 
@@ -412,8 +439,12 @@ export function buildWeek(input: WeekTemplateInput): Session[] {
   // Tiny weeks and return-to-running weeks: just run easy.
   const kinds = easyOnly || targetKm < MIN_WEEK_FOR_QUALITY_KM ? [] : qualityKinds(phase, index, daysPerWeek, reduced, phaseOrdinal, phaseLength);
   const f = (n: number) => fmtKm(n, units);
-  const roles = chooseRunDays(longRunDay, daysPerWeek, available, kinds.length);
-  const dist = distribute(targetKm, phase, longCapKm, roles.quality.length, roles.easy.length, longFloorKm, minEasyKm);
+  let roles = chooseRunDays(longRunDay, daysPerWeek, available, kinds.length);
+  const dist = distribute(targetKm, phase, longCapKm, roles.quality.length, roles.easy.length, longFloorKm, minEasyKm, typicalEasyKm);
+  // Fewer easy runs than days for them: spread the runs that are left over the week again.
+  if (dist.easyKm.length < roles.easy.length && dist.qualityKm.length === roles.quality.length) {
+    roles = chooseRunDays(longRunDay, 1 + dist.qualityKm.length + dist.easyKm.length, available, kinds.length);
+  }
 
   const sessions: Session[] = dates.map((date, d) => {
     const blocked = blockedDates.get(date);
@@ -435,7 +466,7 @@ export function buildWeek(input: WeekTemplateInput): Session[] {
     }
     if (qi >= 0) {
       const kind = kinds[qi] ?? 'tempo';
-      const s = structureQuality(kind, dist.qualityKm[qi] ?? MIN_QUALITY_RUN_KM, phase, units);
+      const s = structureQuality(kind, dist.qualityKm[qi] ?? MIN_QUALITY_RUN_KM, phase, units, dist.qualityExtraKm);
       return { ...make(date, kind, s.distanceKm, phase, s.title, s.description), pace: paceFor(kind, paces) };
     }
     const ei = roles.easy.indexOf(d as Weekday);

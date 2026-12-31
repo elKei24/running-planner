@@ -15,7 +15,7 @@ import { applyGoalRace, applyRaces } from './events';
 import { estimateFitness, isMedicalWeek } from './fitness';
 import { formatDuration, paceZones, vdotFromRace } from './paces';
 import { FAST_STRATEGY_MIN_WEEKS, periodize, phasePosition } from './periodize';
-import { buildWeek, establishedLongRunFloor, maintainLongRunBoost, marathonLongRunFloor, MAX_LONG_RUN_KM, returnEasyRunKm } from './template';
+import { buildWeek, establishedLongRunFloor, maintainLongRunBoost, marathonLongRunFloor, MAX_LONG_RUN_KM, minEasyRunKm, returnEasyRunKm } from './template';
 import type { WeekTemplateInput } from './template';
 import { computeVolumes, MAINTAIN_FACTOR } from './volume';
 import type { WeekVolumeInput } from './volume';
@@ -125,7 +125,8 @@ export function plan(state: PlannerState, todayDate: LocalDate): Schedule {
       phaseOrdinal,
       phaseLength,
       easyOnly,
-      ...(vol.returning ? { minEasyKm: returnEasyRunKm(phase, vol.levelKm / vol.returnShare, state.athlete.daysPerWeek) } : {}),
+      // Running days only as long as the easy runs keep a familiar length. The taper keeps the frequency.
+      ...(fitness.typicalEasyKm && phase !== 'taper' ? { typicalEasyKm: fitness.typicalEasyKm, minEasyKm: minEasyRunKm(fitness.typicalEasyKm) } : vol.returning ? { minEasyKm: returnEasyRunKm(phase, vol.levelKm / vol.returnShare, state.athlete.daysPerWeek) } : {}),
       units,
     };
     const sessions = buildWeek(input);

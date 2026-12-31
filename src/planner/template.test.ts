@@ -305,3 +305,23 @@ describe('buildWeek', () => {
     expect(runDays).toEqual(['2026-11-10', '2026-11-12', '2026-11-15']);
   });
 });
+
+describe('running days follow the typical easy run', () => {
+  it('drops a day rather than shorten the easy runs, and lengthens the warm-up instead of one easy run', () => {
+    // 40 km with a 20 km long run and a 6 km tempo leaves 14 km: not two runs of about 9 km.
+    const d = distribute(40, 'base', 20, 1, 2, 20, 8.1, 9);
+    expect(d).toMatchObject({ longKm: 20, qualityKm: [6], qualityExtraKm: 3 });
+    expect(d.easyKm).toEqual([11]);
+    // 44 km is enough for both.
+    expect(distribute(44, 'base', 20, 1, 2, 20, 8.1, 9)).toMatchObject({ easyKm: [8.5, 8.5], qualityExtraKm: 0 });
+  });
+
+  it('keeps the hard part of a session the same when it gets extra easy running', () => {
+    const plain = structureQuality('tempo', 6, 'base');
+    const longer = structureQuality('tempo', 6, 'base', 'km', 2.5);
+    expect(longer.title).toBe(plain.title);
+    expect(longer.distanceKm).toBe(plain.distanceKm + 2.5);
+    expect(longer.description).toContain('3 km warm-up');
+    expect(longer.description).toContain('2 km cool-down');
+  });
+});

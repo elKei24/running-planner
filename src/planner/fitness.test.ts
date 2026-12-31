@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import { addDays } from '@/domain/dates';
 import type { LogEntry, PlannerState } from '@/domain/types';
-import { estimateFitness, weeklyLoads } from './fitness';
+import { estimateFitness, typicalEasyRunKm, weeklyLoads } from './fitness';
 import { levelResponse } from './level';
 
 function state(partial: Partial<PlannerState> = {}): PlannerState {
@@ -156,5 +156,25 @@ describe('estimateFitness', () => {
     const f = estimateFitness(state({ log }), '2026-12-07');
     expect(f.level.establishedKm).toBeGreaterThan(f.level.km);
     expect(f.longRunKm).toBeCloseTo(21 * 0.95 ** 2, 0);
+  });
+});
+
+describe('typicalEasyRunKm', () => {
+  // Three weeks of a 6 km tempo, two easy runs and a long run.
+  const log = ['2026-10-05', '2026-10-12', '2026-10-19'].flatMap((monday, i) => [
+    run(addDays(monday, 1), 9 + i / 2), run(addDays(monday, 2), 6), run(addDays(monday, 4), 9), run(addDays(monday, 6), 20),
+  ]);
+
+  it('is the median run without long runs and the short quality sessions', () => {
+    expect(typicalEasyRunKm(log, [], '2026-10-26')).toBeCloseTo(9);
+    expect(estimateFitness(state({ log }), '2026-10-26').typicalEasyKm).toBeCloseTo(9);
+  });
+
+  it('is unknown with too few runs, and ignores the current week, skipped runs and races', () => {
+    expect(typicalEasyRunKm(log, [], '2026-10-12')).toBeUndefined();
+    const more = [...log, { ...run('2026-10-22', 30), skipped: true }, run('2026-10-27', 30), run('2026-10-28', 30), run('2026-10-29', 30)];
+    expect(typicalEasyRunKm(more, [], '2026-10-26')).toBeCloseTo(9);
+    const races = ['2026-10-06', '2026-10-09', '2026-10-13'].map((date, i) => ({ id: `r${i}`, kind: 'race' as const, date, distanceKm: 9, priority: 'C' as const }));
+    expect(typicalEasyRunKm(log, races, '2026-10-26')).toBeUndefined();
   });
 });

@@ -185,6 +185,8 @@ export interface FitnessEstimate {
   level: LevelState;
   /** Longest run of the last weeks of training, before a break if there was one (cap for next long run). */
   longRunKm: number;
+  /** Length of a typical easy run in the log; absent while there are too few runs to tell. */
+  typicalEasyKm?: number;
   /** Actual weekly loads up to (excluding) the anchor week. */
   history: WeeklyLoad[];
   /** How the level was determined. */
