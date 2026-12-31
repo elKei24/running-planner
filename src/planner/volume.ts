@@ -29,6 +29,8 @@ export interface WeekVolume {
   isStepBack: boolean;
   /** The week is on the way back to the volume before a break. */
   returning: boolean;
+  /** Share of the level before the break this week is at (1 when not returning). */
+  returnShare: number;
 }
 
 /**
@@ -57,6 +59,8 @@ export function computeVolumes(start: number | LevelState, peakKm: number, weeks
     const returning = w.phase !== 'taper' && isReturningFromBreak(level);
     const isStepBack = w.isStepBack && !returning;
     let planned: number;
+    let returnShare = 1;
+    let available = Math.max(0, 1 - w.blockedDays / 7);
     if (w.phase !== 'taper') {
       const factor = w.targetFactor ?? 1;
       const target = peak * factor;
@@ -72,6 +76,12 @@ export function computeVolumes(start: number | LevelState, peakKm: number, weeks
       }
       lastPeakLevel = Math.min(level.km, target);
       planned = isStepBack ? lastPeakLevel * STEP_BACK_FACTOR : lastPeakLevel;
+      if (returning) {
+        returnShare = level.km / level.establishedKm;
+        // The break already cut this week. Blocked days cut it further only when what is
+        // left of a normal week is smaller still, not a second time from the reduced level.
+        available = Math.min(1, available / returnShare);
+      }
       // While holding below peak, fitness settles at what is actually run, so the
       // final block ramps up again instead of jumping.
       if (factor < 1) level = { ...level, km: Math.min(level.km, target), establishedKm: Math.min(level.establishedKm, target) };
@@ -80,12 +90,12 @@ export function computeVolumes(start: number | LevelState, peakKm: number, weeks
       taperIdx++;
     }
 
-    const reduction = Math.max(0, 1 - w.blockedDays / 7) * w.raceFactor;
+    const reduction = available * w.raceFactor;
     planned *= reduction;
     // A reduced week (block, mini-taper) lowers the level the next week starts from.
     if (w.phase !== 'taper') level = absorbWeek(level, reduction, w.medical);
 
-    out.push({ targetKm: round1(planned), levelKm: round1(level.km), isStepBack, returning });
+    out.push({ targetKm: round1(planned), levelKm: round1(level.km), isStepBack, returning, returnShare });
   }
   return out;
 }
