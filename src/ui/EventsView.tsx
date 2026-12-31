@@ -160,6 +160,7 @@ function BlockForm() {
         <label class="field">To<span class="hint">Leave empty for a single day.</span><input type="date" value={to} onInput={(e) => setTo((e.currentTarget as HTMLInputElement).value)} /></label>
         <label class="field">
           Reason
+          <span class="hint">After an injury or illness, the plan builds back up more slowly.</span>
           <select value={reason} onChange={(e) => setReason((e.currentTarget as HTMLSelectElement).value as typeof reason)}>
             <option value="vacation">Vacation / travel</option>
             <option value="injury">Injury</option>

@@ -51,7 +51,7 @@ describe('adherence', () => {
     const out = adherence(baseState({ log }), monday);
     expect(out.map((w) => w.startDate)).toEqual(['2026-09-07', '2026-09-14', '2026-09-21', '2026-09-28']);
     // Week 4 (21 Sep) is a step-back week: it counts as planned, not as running less.
-    expect(plan(baseState(), '2026-09-21').weeks[0]!.isStepBack).toBe(true);
+    expect(plan(baseState({ log: log.filter((e) => e.date < '2026-09-21') }), '2026-09-21').weeks[0]!.isStepBack).toBe(true);
     for (const w of out) {
       expect(w.plannedKm).toBeGreaterThan(0);
       expect(w.loggedKm).toBe(w.plannedKm);

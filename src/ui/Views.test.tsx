@@ -156,7 +156,8 @@ describe('views', () => {
   });
 
   it('plan health measures the last weeks against what the plan asked for', async () => {
-    // Live through four completed weeks, logging exactly what was planned. One of them is a step-back week.
+    // Live through four completed weeks, logging exactly what was planned.
+    // One of them is a step-back week, unless a skipped week already unloaded the body (ADR 0022).
     const mondays = ['2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30'];
     const live = (skipWeek?: string) => {
       let stepBacks = 0;
@@ -167,7 +168,7 @@ describe('views', () => {
         if (monday === skipWeek) continue;
         for (const x of week.sessions) if (x.distanceKm > 0) logRun({ date: x.date, distanceKm: x.distanceKm });
       }
-      expect(stepBacks).toBe(1);
+      expect(stepBacks).toBe(skipWeek ? 0 : 1);
       todayDate.value = '2026-12-07';
     };
     live();

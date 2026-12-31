@@ -49,6 +49,10 @@
 - The plan-health card compares the last weeks with what the plan asked for, rebuilt as of each
   week's Monday, instead of with the fitness model's level (ADR 0021).
 
+- After a break the plan returns to the earlier volume in about as many weeks as the break took,
+  more slowly after an injury or illness, instead of building it again from the reduced level
+  (ADR 0022).
+
 ## Open ideas (not scheduled)
 
 - GPX/FIT file import for logging.
