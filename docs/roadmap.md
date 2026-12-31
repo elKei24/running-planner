@@ -53,6 +53,9 @@
   more slowly after an injury or illness, instead of building it again from the reduced level
   (ADR 0022).
 
+- The first weeks after a break have fewer runs of a familiar length, a long run that shrinks with
+  the week, and are not cut twice when the break ends midweek (ADR 0023).
+
 ## Open ideas (not scheduled)
 
 - GPX/FIT file import for logging.

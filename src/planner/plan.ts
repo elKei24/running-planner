@@ -15,7 +15,7 @@ import { applyGoalRace, applyRaces } from './events';
 import { estimateFitness, isMedicalWeek } from './fitness';
 import { formatDuration, paceZones, vdotFromRace } from './paces';
 import { FAST_STRATEGY_MIN_WEEKS, periodize, phasePosition } from './periodize';
-import { buildWeek, establishedLongRunFloor, maintainLongRunBoost, marathonLongRunFloor, MAX_LONG_RUN_KM } from './template';
+import { buildWeek, establishedLongRunFloor, maintainLongRunBoost, marathonLongRunFloor, MAX_LONG_RUN_KM, returnEasyRunKm } from './template';
 import type { WeekTemplateInput } from './template';
 import { computeVolumes, MAINTAIN_FACTOR } from './volume';
 import type { WeekVolumeInput } from './volume';
@@ -100,10 +100,10 @@ export function plan(state: PlannerState, todayDate: LocalDate): Schedule {
     const { ordinal: phaseOrdinal, length: phaseLength } = phasePosition(phases, i);
     const easyOnly = i < easyWeeks && phase !== 'taper';
     // Never below what the athlete already runs (share of the full week, so a partial
-    // first week keeps its long run), and at least the marathon target in the peak phase.
+    // first week keeps its long run; after a break it shrinks with the week), and at least the marathon target in the peak phase.
     const finalBuild = phase === 'build' && phases[i + (phaseLength - phaseOrdinal)] === 'peak';
     const longFloorKm = Math.max(
-      establishedLongRunFloor(fitness.longRunKm, vol.targetKm),
+      establishedLongRunFloor(fitness.longRunKm * vol.returnShare, vol.targetKm),
       easyOnly ? 0 : marathonLongRunFloor(state.goal.distanceKm, phase, vol.targetKm * partial, phaseOrdinal, finalBuild),
       easyOnly || vol.isStepBack ? 0 : maintainLongRunBoost(phase, vol.targetKm, phaseOrdinal),
     );
@@ -125,6 +125,7 @@ export function plan(state: PlannerState, todayDate: LocalDate): Schedule {
       phaseOrdinal,
       phaseLength,
       easyOnly,
+      ...(vol.returning ? { minEasyKm: returnEasyRunKm(phase, vol.levelKm / vol.returnShare, state.athlete.daysPerWeek) } : {}),
       units,
     };
     const sessions = buildWeek(input);

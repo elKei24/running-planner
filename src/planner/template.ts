@@ -63,6 +63,14 @@ export function peakLongRunKm(weekKm: number, goalKm: number): number {
   return Math.round(Math.min(MAX_LONG_RUN_KM, Math.max(share, floor)) * 2) / 2;
 }
 export const MIN_EASY_RUN_KM = 4;
+/** After a break the reduced week goes into fewer runs of about the usual length, not many short ones. */
+export const RETURN_EASY_RUN_KM = 8;
+
+/** Shortest easy run on the way back from a break: 8 km, or 90 % of the usual easy run if that is shorter. */
+export function returnEasyRunKm(phase: Phase, establishedKm: number, daysPerWeek: number): number {
+  const usual = (establishedKm * (1 - longRunFraction(phase, establishedKm))) / Math.max(1, daysPerWeek - 1);
+  return Math.max(MIN_EASY_RUN_KM, Math.min(RETURN_EASY_RUN_KM, usual * 0.9));
+}
 export const MIN_QUALITY_RUN_KM = 5;
 export const MIN_WEEK_FOR_QUALITY_KM = 15;
 
@@ -92,6 +100,8 @@ export interface WeekTemplateInput {
   phaseLength?: number;
   /** Return-to-running: no quality sessions this week. */
   easyOnly?: boolean;
+  /** Drop easy runs rather than plan them shorter than this. */
+  minEasyKm?: number;
   units?: Units;
 }
 
@@ -265,6 +275,7 @@ export function distribute(
   qualityCount: number,
   easyDays: number,
   longFloorKm = 0,
+  minEasyKm = MIN_EASY_RUN_KM,
 ): Distribution {
   const target = Math.max(0, targetKm);
   const cap = Math.min(longCapKm, MAX_LONG_RUN_KM);
@@ -278,7 +289,7 @@ export function distribute(
 
   let remaining = target - longKm - sum(qualityKm);
   let easyCount = easyDays;
-  while (easyCount > 0 && remaining / easyCount < MIN_EASY_RUN_KM) easyCount--;
+  while (easyCount > 0 && remaining / easyCount < (easyCount > 1 ? minEasyKm : MIN_EASY_RUN_KM)) easyCount--;
 
   if (remaining < 0) {
     // Tiny week (partial first week, heavy block): drop quality sessions before
@@ -391,6 +402,7 @@ export function buildWeek(input: WeekTemplateInput): Session[] {
     phaseOrdinal = 0,
     phaseLength = 1,
     easyOnly = false,
+    minEasyKm,
     units = 'km',
   } = input;
 
@@ -401,7 +413,7 @@ export function buildWeek(input: WeekTemplateInput): Session[] {
   const kinds = easyOnly || targetKm < MIN_WEEK_FOR_QUALITY_KM ? [] : qualityKinds(phase, index, daysPerWeek, reduced, phaseOrdinal, phaseLength);
   const f = (n: number) => fmtKm(n, units);
   const roles = chooseRunDays(longRunDay, daysPerWeek, available, kinds.length);
-  const dist = distribute(targetKm, phase, longCapKm, roles.quality.length, roles.easy.length, longFloorKm);
+  const dist = distribute(targetKm, phase, longCapKm, roles.quality.length, roles.easy.length, longFloorKm, minEasyKm);
 
   const sessions: Session[] = dates.map((date, d) => {
     const blocked = blockedDates.get(date);

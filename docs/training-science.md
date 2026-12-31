@@ -36,8 +36,9 @@ than a finding, it says so. Sources are listed at the end.
 - **Easy running first.** A completed week with less than half the expected load counts as a layoff
   week. After one, the next week has no quality sessions; after two or more, the next two weeks are
   easy only (ADR 0010), plus one after an injury or illness.
-- The long run is taken from the last four weeks of training before the break and limited to 60 % of
-  the reduced week. Step-back weeks are left out until the return is complete.
+- **Fewer runs, not very short ones** (ADR 0023). The long run, taken from the last four weeks of
+  normal training, shrinks in proportion to the week. The rest goes into easy runs of at least 8 km,
+  or 90 % of the usual easy run if that is shorter. Judgement call. Step-back weeks are left out until the return is complete.
 
 ## Intensity distribution
 

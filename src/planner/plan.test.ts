@@ -227,6 +227,36 @@ describe('plan', () => {
       expect(share(illness, 4)).toBeGreaterThan(0.9);
     });
 
+    it('shrinks the long run with the week and plans fewer runs instead of very short ones', () => {
+      const r = live(2);
+      const kms = r.lived[0]!.sessions.filter((x) => x.distanceKm > 0).map((x) => x.distanceKm);
+      expect(Math.min(...kms)).toBeGreaterThanOrEqual(6);
+      expect(Math.max(...kms)).toBeLessThanOrEqual(r.lived[0]!.targetKm / 2 + 0.5);
+      // Back at the full volume, the long run is back as well.
+      expect(longRun({ weeks: r.lived } as Schedule, 2)!.distanceKm).toBeGreaterThanOrEqual(17);
+    });
+
+    it('does not cut the first week back a second time when the break ends midweek', () => {
+      // Vacation from Saturday to the Wednesday of the week after next; four running days a week.
+      const state = baseState({ createdAt: start, goal: { date: '2027-11-07', distanceKm: 42.195 }, athlete: { ...baseState().athlete, daysPerWeek: 4, longestRecentRunKm: 20 } });
+      state.events = [{ id: 'b', kind: 'block', from: '2026-10-24', to: '2026-11-04', reason: 'vacation' }];
+      const lived: Schedule[] = [];
+      for (let i = 0; i < 11; i++) {
+        const s = plan(state, addDays(start, 7 * i));
+        lived.push(s);
+        state.log = [...state.log, ...s.weeks[0]!.sessions.filter((x) => x.distanceKm > 0).map((x) => ({ id: x.id, date: x.date, distanceKm: x.distanceKm }))];
+      }
+      const first = lived[8]!; // week of 2 Nov: Thursday to Sunday are free
+      const runs = first.weeks[0]!.sessions.filter((x) => x.distanceKm > 0);
+      // Four sevenths of the volume before the break, which is less than the reduced level here.
+      const fourDays = (first.fitness.level.establishedKm * 4) / 7;
+      expect(fourDays).toBeLessThan(first.fitness.levelKm);
+      expect(Math.abs(first.weeks[0]!.targetKm - fourDays)).toBeLessThanOrEqual(1);
+      expect(runs.every((x) => x.date >= '2026-11-05' && x.distanceKm >= 7)).toBe(true);
+      // It counts as the first week back: the next one is a step up, not a repeat.
+      expect(lived[9]!.weeks[0]!.targetKm).toBeGreaterThan(first.weeks[0]!.targetKm * 1.2);
+    });
+
     it('plans the same return for a break that is still ahead', () => {
       const vacation = { id: 'v', kind: 'block' as const, from: '2026-12-07', to: '2026-12-20', reason: 'vacation' as const };
       const km = (events: PlannerState['events']) => plan(baseState({ events }), '2026-11-02').weeks.map((w) => w.targetKm);

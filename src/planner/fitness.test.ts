@@ -146,4 +146,15 @@ describe('estimateFitness', () => {
     expect(block('illness').returnStepKm).toBeCloseTo(block('vacation').returnStepKm / 2);
     expect(block('illness', '2026-10-26').cautious).toBe(false);
   });
+
+  it('does not let the shorter long runs of the return push out the one from before the break', () => {
+    // Two normal weeks, four weeks off, then three weeks on the way back.
+    const log = [run('2026-10-06', 20), run('2026-10-11', 20), run('2026-10-13', 20), run('2026-10-18', 21)];
+    for (const [monday, km] of [['2026-11-16', 16], ['2026-11-23', 20], ['2026-11-30', 25]] as const) {
+      log.push(run(monday, km / 2), run(addDays(monday, 6), km / 2));
+    }
+    const f = estimateFitness(state({ log }), '2026-12-07');
+    expect(f.level.establishedKm).toBeGreaterThan(f.level.km);
+    expect(f.longRunKm).toBeCloseTo(21 * 0.95 ** 2, 0);
+  });
 });

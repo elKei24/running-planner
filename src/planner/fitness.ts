@@ -45,7 +45,7 @@ export function estimateFitness(state: PlannerState, anchorDate: LocalDate): Fit
 
   let level = settledLevel(Math.max(0, state.athlete.weeklyKmRecent));
   // Longest run of every week that was not a layoff: a break does not erase the long run.
-  const trainedLongest: number[] = [];
+  const trained: Array<{ longestKm: number; returning: boolean }> = [];
   for (const week of history) {
     // The baseline week may be partial: compare against a pro-rated level.
     let fraction = 1;
@@ -56,7 +56,7 @@ export function estimateFitness(state: PlannerState, anchorDate: LocalDate): Fit
     week.expectedKm = Math.round(expected * 10) / 10;
     if (expected === 0) {
       level = settledLevel(week.km);
-      if (week.km > 0) trainedLongest.push(week.longestKm);
+      if (week.km > 0) trained.push({ longestKm: week.longestKm, returning: false });
       continue;
     }
     const before = level;
@@ -64,16 +64,16 @@ export function estimateFitness(state: PlannerState, anchorDate: LocalDate): Fit
     level = absorbWeek(before, ratio, isMedicalWeek(state.events, week.startDate), fraction);
     // Not moving on during the return: do not keep offering a volume from long ago.
     if (isReturning(level) && ratio >= 0.85 && !before.hold && level.km <= before.km) level = fade(level);
-    if (ratio >= 0.5) trainedLongest.push(week.longestKm);
+    if (ratio >= 0.5) trained.push({ longestKm: week.longestKm, returning: isReturning(level) });
   }
 
   const recent = history.slice(-LONG_RUN_WINDOW_WEEKS);
   const logLongest = recent.reduce((m, w) => Math.max(m, w.longestKm), 0);
-  const freshHistory = trainedLongest.length < 2;
+  const freshHistory = trained.length < 2;
   // A declared weekly volume implies runs of at least volume / days.
   const impliedLongest = state.athlete.weeklyKmRecent / Math.max(1, state.athlete.daysPerWeek);
   const beforeBreak = Math.max(
-    ...trainedLongest.slice(-LONG_RUN_WINDOW_WEEKS),
+    ...trainingWindow(trained).map((w) => w.longestKm),
     ...(freshHistory ? [state.athlete.longestRecentRunKm, impliedLongest] : []),
   );
   const longRunKm = Math.max(logLongest, beforeBreak * level.retained);
@@ -86,6 +86,14 @@ export function estimateFitness(state: PlannerState, anchorDate: LocalDate): Fit
     source: history.length === 0 ? 'declared' : 'log',
     layoffWeeks: level.layoffWeeks,
   };
+}
+
+/** The last weeks of normal training. The shorter weeks of a return are included, but do not push older ones out. */
+function trainingWindow<T extends { returning: boolean }>(weeks: T[]): T[] {
+  let normal = 0;
+  let from = weeks.length;
+  while (from > 0 && normal < LONG_RUN_WINDOW_WEEKS) if (!weeks[--from]!.returning) normal++;
+  return weeks.slice(from);
 }
 
 function round1(n: number): number {
